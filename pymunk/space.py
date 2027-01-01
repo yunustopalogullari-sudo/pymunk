@@ -435,12 +435,25 @@ class Space(PickleMixin):
             return
 
         self._remove(*objs)
-        removed = set()
-        while self._remove_later:
-            to_remove, _ = self._remove_later.popitem()
-            if to_remove not in removed:
-                self._remove(to_remove)
-                removed.add(to_remove)
+        self._add_remove_later()
+
+    def _add_remove_later(self) -> None:
+        """Add and remove the objects that callbacks queued while locked.
+
+        A removal can call `separate` callbacks that queue more objects, so
+        continue until both queues are empty.
+        """
+        removed: set[_AddableObjects] = set()
+        while self._add_later or self._remove_later:
+            self.add(*self._add_later)
+            removed.difference_update(self._add_later)
+            self._add_later.clear()
+
+            if self._remove_later:
+                to_remove, _ = self._remove_later.popitem()
+                if to_remove not in removed:
+                    removed.add(to_remove)
+                    self._remove(to_remove)
 
     def _remove(self, *objs: _AddableObjects) -> None:
         """Unsafe internal remove, will not check space is unlocked."""
@@ -672,15 +685,7 @@ class Space(PickleMixin):
             self._removed_shapes.clear()
         finally:
             self._locked = False
-        self.add(*self._add_later)
-        self._add_later.clear()
-
-        removed = set()
-        while self._remove_later:
-            to_remove, _ = self._remove_later.popitem()
-            if to_remove not in removed:
-                removed.add(to_remove)
-                self._remove(to_remove)
+        self._add_remove_later()
 
         # Callbacks added by a callback are called in the next step. The keys stay
         # registered until all callbacks are done, so a key is called once per step.

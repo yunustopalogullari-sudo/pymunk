@@ -846,6 +846,39 @@ class UnitTestSpace(unittest.TestCase):
             self.assertEqual(list(s.bodies), [b, *objs])
             s.remove(*objs)
 
+    def testAddInSeparateWithoutStep(self) -> None:
+        s = p.Space()
+        body1 = p.Body(1, 1)
+        shape1 = p.Circle(body1, 1)
+        s.add(body1, shape1, p.Circle(s.static_body, 1))
+        s.step(0.1)
+
+        body2 = p.Body(1, 1)
+        shape2 = p.Circle(body2, 1)
+        s.on_collision(separate=lambda arb, space, data: space.add(body2, shape2))
+        s.remove(shape1)
+
+        self.assertIn(body2, s.bodies)
+        self.assertIn(shape2, s.shapes)
+
+    def testAddInSeparateWithinStep(self) -> None:
+        s = p.Space()
+        body1 = p.Body(1, 1)
+        shape1 = p.Circle(body1, 1)
+        s.add(body1, shape1, p.Circle(s.static_body, 1))
+
+        body2 = p.Body(1, 1)
+        shape2 = p.Circle(body2, 1)
+        s.on_collision(
+            begin=lambda arb, space, data: space.remove(shape1),
+            separate=lambda arb, space, data: space.add(body2, shape2),
+        )
+        s.step(0.1)
+
+        self.assertNotIn(shape1, s.shapes)
+        self.assertIn(body2, s.bodies)
+        self.assertIn(shape2, s.shapes)
+
     def testCollisionHandlerRemoveInStep(self) -> None:
         self._setUp()
         s = self.s
